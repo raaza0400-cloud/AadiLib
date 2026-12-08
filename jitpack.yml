@@ -1,0 +1,8 @@
+jdk:
+  - openjdk17
+before_install:
+  - sdk install gradle 8.7
+  - unzip -q AadiLib_Sketchware.zip
+install:
+  - sdk use gradle 8.7
+  - gradle publishReleasePublicationToMavenLocal
