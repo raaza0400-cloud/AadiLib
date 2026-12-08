@@ -7,17 +7,36 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build
         run: |
+          set -euo pipefail
           unzip -q AadiLib_Sketchware.zip
-          AJ=$(ls -d $ANDROID_HOME/platforms/android-*/android.jar | sort -V | tail -1)
-          D8=$(ls $ANDROID_HOME/build-tools/*/d8 | sort -V | tail -1)
-          mkdir -p classes out/AadiLib
-          cp LICENSE out/AadiLib/
-          javac --release 8 -cp "$AJ" -d classes AadiLib/java/*.java
-          jar cf out/AadiLib/classes.jar -C classes .
-          "$D8" --release --min-api 21 --lib "$AJ" --output out/AadiLib out/AadiLib/classes.jar
+
+          AJ=$(ls -d "$ANDROID_HOME"/platforms/android-*/android.jar | sort -V | tail -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          AAPT2="$BT/aapt2"
+          D8="$BT/d8"
+
+          WORK=$(mktemp -d)
+          mkdir -p "$WORK/gen" "$WORK/classes" out/AadiLib
+
+          # Minimal manifest so aapt2 can generate R.java for the library package
+          echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.aadi.lib"/>' > "$WORK/AndroidManifest.xml"
+
+          # Generate R.java from res/ (normally done by Gradle/AGP)
+          "$AAPT2" compile --dir AadiLib/res -o "$WORK/res.zip"
+          "$AAPT2" link -I "$AJ" --manifest "$WORK/AndroidManifest.xml" \
+            --java "$WORK/gen" -o "$WORK/res.apk" "$WORK/res.zip"
+
+          javac --release 8 -cp "$AJ" -d "$WORK/classes" \
+            AadiLib/java/*.java "$WORK/gen/com/aadi/lib/R.java"
+          jar cf "$WORK/classes.jar" -C "$WORK/classes" .
+
+          "$D8" --release --min-api 21 --lib "$AJ" --output out/AadiLib "$WORK/classes.jar"
+
           cp -r AadiLib/res out/AadiLib/
+          cp "$WORK/AndroidManifest.xml" out/AadiLib/
           printf 'com.aadi.lib' > out/AadiLib/config
-          echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.aadi.lib"/>' > out/AadiLib/AndroidManifest.xml
+          if [ -f LICENSE ]; then cp LICENSE out/AadiLib/; fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: AadiLib
