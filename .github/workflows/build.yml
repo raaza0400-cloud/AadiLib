@@ -31,6 +31,7 @@ jobs:
           jar cf "$WORK/classes.jar" -C "$WORK/classes" .
 
           "$D8" --release --min-api 21 --lib "$AJ" --output out/AadiLib "$WORK/classes.jar"
+          cp "$WORK/classes.jar" out/AadiLib/classes.jar
 
           cp -r AadiLib/res out/AadiLib/
           cp "$WORK/AndroidManifest.xml" out/AadiLib/
@@ -40,4 +41,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: AadiLib
-          path: out
+          path: out/AadiLib
