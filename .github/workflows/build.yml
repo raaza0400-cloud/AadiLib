@@ -1,0 +1,23 @@
+name: Build AadiLib
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          unzip -q AadiLib_Sketchware.zip
+          AJ=$(ls -d $ANDROID_HOME/platforms/android-*/android.jar | sort -V | tail -1)
+          D8=$(ls $ANDROID_HOME/build-tools/*/d8 | sort -V | tail -1)
+          mkdir -p classes out/AadiLib
+          javac --release 8 -cp "$AJ" -d classes AadiLib/java/*.java
+          jar cf out/AadiLib/classes.jar -C classes .
+          "$D8" --release --min-api 21 --lib "$AJ" --output out/AadiLib out/AadiLib/classes.jar
+          cp -r AadiLib/res out/AadiLib/
+          printf 'com.aadi.lib' > out/AadiLib/config
+          echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.aadi.lib"/>' > out/AadiLib/AndroidManifest.xml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AadiLib
+          path: out
