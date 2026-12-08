@@ -11,6 +11,7 @@ jobs:
           AJ=$(ls -d $ANDROID_HOME/platforms/android-*/android.jar | sort -V | tail -1)
           D8=$(ls $ANDROID_HOME/build-tools/*/d8 | sort -V | tail -1)
           mkdir -p classes out/AadiLib
+          cp LICENSE out/AadiLib/
           javac --release 8 -cp "$AJ" -d classes AadiLib/java/*.java
           jar cf out/AadiLib/classes.jar -C classes .
           "$D8" --release --min-api 21 --lib "$AJ" --output out/AadiLib out/AadiLib/classes.jar
