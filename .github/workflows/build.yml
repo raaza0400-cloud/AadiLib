@@ -9,14 +9,28 @@ jobs:
         run: |
           set -euo pipefail
           unzip -q AadiLib_Sketchware.zip
-
           AJ=$(ls -d "$ANDROID_HOME"/platforms/android-*/android.jar | sort -V | tail -1)
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           AAPT2="$BT/aapt2"
           D8="$BT/d8"
-
           WORK=$(mktemp -d)
-          mkdir -p "$WORK/gen" "$WORK/classes" out/AadiLib
+          mkdir -p "$WORK/gen" "$WORK/classes" "$WORK/libs" out/AadiLib
+
+          # Compile-only androidx jars (not bundled, the app already ships them)
+          M=https://dl.google.com/dl/android/maven2/androidx
+          curl -fsSL -o "$WORK/core.aar" "$M/core/core/1.12.0/core-1.12.0.aar"
+          curl -fsSL -o "$WORK/drawer.aar" "$M/drawerlayout/drawerlayout/1.2.0/drawerlayout-1.2.0.aar"
+          curl -fsSL -o "$WORK/customview.aar" "$M/customview/customview/1.1.0/customview-1.1.0.aar"
+          curl -fsSL -o "$WORK/libs/annotation.jar" "$M/annotation/annotation-jvm/1.7.0/annotation-jvm-1.7.0.jar" || true
+          for n in core drawer customview; do
+            unzip -p "$WORK/$n.aar" classes.jar > "$WORK/libs/$n.jar"
+          done
+          CP="$AJ"
+          CPARGS=""
+          for j in "$WORK"/libs/*.jar; do
+            CP="$CP:$j"
+            CPARGS="$CPARGS --classpath $j"
+          done
 
           # Minimal manifest so aapt2 can generate R.java for the library package
           echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.aadi.lib"/>' > "$WORK/AndroidManifest.xml"
@@ -26,18 +40,19 @@ jobs:
           "$AAPT2" link -I "$AJ" --manifest "$WORK/AndroidManifest.xml" \
             --java "$WORK/gen" -o "$WORK/res.apk" "$WORK/res.zip"
 
-          javac --release 8 -cp "$AJ" -d "$WORK/classes" \
+          # Compile sources against android.jar + androidx (compile-only)
+          javac --release 8 -cp "$CP" -d "$WORK/classes" \
             AadiLib/java/*.java "$WORK/gen/com/aadi/lib/R.java"
           jar cf "$WORK/classes.jar" -C "$WORK/classes" .
 
-          "$D8" --release --min-api 21 --lib "$AJ" --output out/AadiLib "$WORK/classes.jar"
-          cp "$WORK/classes.jar" out/AadiLib/classes.jar
+          # Dex, with androidx on the classpath but not included in the output
+          "$D8" --release --min-api 21 --lib "$AJ" $CPARGS --output out/AadiLib "$WORK/classes.jar"
 
+          cp "$WORK/classes.jar" out/AadiLib/classes.jar
           cp -r AadiLib/res out/AadiLib/
           cp "$WORK/AndroidManifest.xml" out/AadiLib/
           printf 'com.aadi.lib' > out/AadiLib/config
           if [ -f LICENSE ]; then cp LICENSE out/AadiLib/; fi
-
       - uses: actions/upload-artifact@v4
         with:
           name: AadiLib
